@@ -10,7 +10,7 @@
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import { chmodSync, closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -49,6 +49,20 @@ try {
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
 }
+
+// The grader reads /output as another user, so leave every file 0644 and
+// every folder 0755, whatever this container's umask is (writeFileSync and
+// mkdirSync both follow it).
+(function fixModes(dir: string): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      chmodSync(path, 0o755);
+      fixModes(path);
+    } else if (entry.isFile()) chmodSync(path, 0o644);
+  }
+})(out);
+chmodSync(out, 0o755);
 
 // ---- dossier refusals: the same checks buildDossier makes, listed in full ----
 
