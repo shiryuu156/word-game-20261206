@@ -1,4 +1,4 @@
-// LETTER LEDGER — a dev-only static server for game/ (Node 22, stdlib only).
+// SPELL MARKET — a dev-only static server for game/ (Node 22, stdlib only).
 // `node serve.ts [--port 8080]` then open http://localhost:8080 in a browser.
 // Serves nothing outside game/, so a stray path can never leak a file.
 import { createReadStream, statSync } from 'node:fs';

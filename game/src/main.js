@@ -1,8 +1,8 @@
-// LETTER LEDGER — boot and input: keyboard + mouse, screens, and the loop
+// SPELL MARKET — boot and input: keyboard + mouse, screens, and the loop
 // that keeps the DOM in step with the state. `?shot=start|play|sale|end`
 // stages a fixed scene for screenshots (see shots.js); plain play is the
 // default, with a fresh random market each visit.
-import { newGame, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, addToWord, buyLetter, clearWord, nextDay, removeFromWord, sellWord, tossLetter } from './state.js';
+import { newGame, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, addToWord, buyHint, buyLetter, clearWord, nextDay, notify, removeFromWord, sellWord, tossLetter } from './state.js';
 import { coinBurst, mount, shakeWordBar, showHelp, update } from './render.js';
 import { playSound } from './sound.js';
 import { stageShot } from './shots.js';
@@ -36,7 +36,12 @@ const handlers = {
     update(state, handlers);
   },
   addToWord(index) {
-    if (addToWord(state, index).ok) playSound('type', state.muted);
+    const res = addToWord(state, index);
+    if (res.ok) playSound('type', state.muted);
+    else if (res.reason === 'already-used') {
+      notify(state, 'That tile is already in your word', 'bad');
+      playSound('bad', state.muted);
+    }
     update(state, handlers);
   },
   removeFromWord(pos) {
@@ -54,7 +59,13 @@ const handlers = {
   toss(index) {
     const res = tossLetter(state, index);
     state.tossing = false;
-    playSound(res.ok ? 'type' : 'bad', state.muted);
+    playSound(res.ok ? 'toss' : 'bad', state.muted);
+    update(state, handlers);
+  },
+  hint() {
+    const res = buyHint(state);
+    playSound(res.ok ? 'hint' : 'bad', state.muted);
+    if (!res.ok) shakeWordBar();
     update(state, handlers);
   },
   sell() {
@@ -71,7 +82,11 @@ const handlers = {
   },
   nextDay() {
     const res = nextDay(state);
-    playSound(res.over ? 'win' : 'day', state.muted);
+    if (res.over) playSound('win', state.muted);
+    else {
+      playSound('rent', state.muted);
+      window.setTimeout(() => playSound('event', state.muted), 220);
+    }
     update(state, handlers);
   },
 };
@@ -108,11 +123,19 @@ window.addEventListener('keydown', (event) => {
   if (key === 'Enter') { event.preventDefault(); handlers.sell(); return; }
   if (key === 'Backspace') { event.preventDefault(); clearWord(state); update(state, handlers); return; }
   if (/^[a-zA-Z]$/.test(key)) {
-    // Every letter key spells: shortcuts live on buttons and '?' so that
-    // typing a word never triggers one (H, N, M and T are all letters).
+    // Every letter key spells: no letter is a shortcut (H, N, M and T are
+    // all letters), so Hint lives on its button only.
     const letter = key.toUpperCase();
     // Type the first rack tile of that letter not already in the word.
     const index = state.rack.findIndex((l, i) => l === letter && !state.word.includes(i));
     if (index !== -1) handlers.addToWord(index);
+    else {
+      // A letter that is not in the rack (or already used up) gets feedback
+      // instead of silence: a shake and a message naming the letter.
+      notify(state, state.rack.includes(letter) ? `No more ${letter} in your rack` : `No ${letter} in your rack — buy one first!`, 'bad');
+      playSound('bad', state.muted);
+      shakeWordBar();
+      update(state, handlers);
+    }
   }
 });

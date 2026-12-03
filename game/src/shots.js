@@ -1,34 +1,12 @@
-// LETTER LEDGER — the screenshot scenes behind ?shot=start|play|sale|end.
+// SPELL MARKET — the screenshot scenes behind ?shot=start|play|sale|end.
 // Each scene plays the real rules forward from a fresh game with a fixed
 // seed, steered by a small autopilot (buy the cheapest letters, sell the
 // best word the rack can spell, move on when the rack is stuck), so every
 // frame is a moment a real game can reach, and the same seed always gives
 // the same frame.
 import { saleValue } from './config.js';
-import { buyLetter, nextDay, sellWord, tossLetter } from './state.js';
-import { WORDS } from './words.js';
+import { bestWordFor, buyLetter, nextDay, sellWord, tossLetter } from './state.js';
 import { coinBurst } from './render.js';
-
-// The best word (by sale value) the rack can spell right now, or null.
-function bestWordFor(rack) {
-  const counts = {};
-  for (const ch of rack) counts[ch] = (counts[ch] ?? 0) + 1;
-  let best = null;
-  let bestValue = 0;
-  for (const word of WORDS) {
-    if (word.length > rack.length) continue;
-    const need = {};
-    let ok = true;
-    for (const ch of word) {
-      need[ch] = (need[ch] ?? 0) + 1;
-      if (need[ch] > (counts[ch] ?? 0)) { ok = false; break; }
-    }
-    if (!ok) continue;
-    const value = saleValue(word);
-    if (value > bestValue) { best = word; bestValue = value; }
-  }
-  return best;
-}
 
 // Rack indexes spelling `word`, in order, using each rack tile once.
 function indexesFor(rack, word) {
@@ -101,12 +79,29 @@ function playToDay(state, targetDay) {
 export function stageShot(name, state) {
   if (name === 'play') {
     playToDay(state, 3);
-    // Leave a good word half-spelled on the board: the first 4 letters of
-    // the best 4+ letter word the rack can spell (buy more letters first
-    // until one exists).
+    // Leave a good word half-spelled on the board: buy letters WITHOUT
+    // selling until the best spellable word is 4+ letters, then spell its
+    // first 4 letters. (The autopilot would sell every 3-letter word the
+    // moment it appears, so it can never stage a half-spelled word.)
     let word = bestWordFor(state.rack);
     for (let step = 0; step < 40 && (!word || word.length < 4); step += 1) {
-      autopilotStep(state);
+      if (state.rack.length >= 7) {
+        const values = { Q: 10, Z: 10, J: 8, X: 8, K: 5, V: 4, F: 4 };
+        let worst = 0;
+        for (let i = 1; i < state.rack.length; i += 1) {
+          if ((values[state.rack[i]] ?? 1) > (values[state.rack[worst]] ?? 1)) worst = i;
+        }
+        tossLetter(state, worst);
+        continue;
+      }
+      let cheapest = -1;
+      for (let i = 0; i < state.market.length; i += 1) {
+        const tile = state.market[i];
+        if (!tile || tile.price > state.coins) continue;
+        if (cheapest === -1 || tile.price < state.market[cheapest].price) cheapest = i;
+      }
+      if (cheapest === -1) break;
+      buyLetter(state, cheapest);
       word = bestWordFor(state.rack);
     }
     if (word && word.length >= 4) state.word = indexesFor(state.rack, word).slice(0, 4);

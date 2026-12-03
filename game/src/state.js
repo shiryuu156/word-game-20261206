@@ -1,11 +1,16 @@
-// LETTER LEDGER — the game state and its rules: buy, spell, sell, next day.
+// SPELL MARKET — the game state and its rules: buy, spell, sell, next day.
 // Every action returns a small result object the renderer turns into feedback
 // (a coin animation, a shake, a log line), so the rules never touch the DOM.
+//
+// The economy has teeth now: rent is due every morning (the game's clock),
+// prices move with demand, one market event rolls each dawn, and contracts
+// chain — finish one and a rare letter hits tomorrow's market, with a
+// growing streak bonus.
 import {
-  CONTRACTS, LETTER_VALUES, MARKET_SIZE, MIN_WORD_LEN, RACK_SIZE,
-  START_COINS, TOTAL_DAYS, rankTitle, saleValue,
+  CONTRACTS, EVENTS, HINT_COST, LETTER_VALUES, MARKET_SIZE, MIN_WORD_LEN,
+  RACK_SIZE, RARE_LETTERS, START_COINS, TOTAL_DAYS, rankTitle, rentFor, saleValue,
 } from './config.js';
-import { driftMarket, drawTile, freshMarket, makeRng } from './market.js';
+import { applyEvent, countVowels, drawLetter, drawTile, driftMarket, freshMarket, makeRng } from './market.js';
 import { WORDS } from './words.js';
 
 export const SCREEN_TITLE = 'title';
@@ -30,6 +35,14 @@ export function newGame(seed) {
     bestSale: 0,
     contractsDone: 0,
     contractDoneToday: false,
+    contractStreak: 0, // consecutive days the contract was filled
+    maxStreak: 0,
+    chainUnlock: false, // yesterday's contract fills -> a rare tile tomorrow
+    demand: {}, // letter -> times bought lately (drives prices up)
+    event: null, // this morning's market event { kind, name, text }
+    rentPaid: 0,
+    hintsUsed: 0,
+    hint: null, // last hinted word, for the message line
     tossing: false, // toss mode: the next rack click throws that letter back
     totalEarned: 0,
     message: '',
@@ -41,6 +54,12 @@ export function newGame(seed) {
 
 export function currentContract(state) {
   return CONTRACTS[state.day - 1];
+}
+
+// A contract pays its base bonus plus 5 coins per day of the current
+// contract streak — chaining contracts is the reliable way to get rich.
+export function effectiveBonus(state) {
+  return currentContract(state).bonus + 5 * state.contractStreak;
 }
 
 export function spelledWord(state) {
@@ -62,8 +81,39 @@ function setMessage(state, text, kind) {
   state.messageKind = kind;
 }
 
+// A message from outside the rules (typing feedback in main.js).
+export function notify(state, text, kind = 'info') {
+  setMessage(state, text, kind);
+}
+
+// The best word (by sale value) the rack can spell right now, or null.
+// Only sellable words count: the list holds four 2-letter words, but a
+// sale needs 3+ letters, so suggesting one would strand the player (or the
+// autopilot) on a word that can never sell. Shared by the hint button and
+// the screenshot autopilot.
+export function bestWordFor(rack) {
+  const counts = {};
+  for (const ch of rack) counts[ch] = (counts[ch] ?? 0) + 1;
+  let best = null;
+  let bestValue = 0;
+  for (const word of WORDS) {
+    if (word.length < MIN_WORD_LEN || word.length > rack.length) continue;
+    const need = {};
+    let ok = true;
+    for (const ch of word) {
+      need[ch] = (need[ch] ?? 0) + 1;
+      if (need[ch] > (counts[ch] ?? 0)) { ok = false; break; }
+    }
+    if (!ok) continue;
+    const value = saleValue(word);
+    if (value > bestValue) { best = word; bestValue = value; }
+  }
+  return best;
+}
+
 // Buy a market tile into the rack. The slot is restocked at once with a fresh
-// letter, so the market never runs dry.
+// letter, so the market never runs dry — and the vowel cap keeps consonants
+// on the shelves. Buying a letter raises its demand (its price next time).
 export function buyLetter(state, index) {
   const tile = state.market[index];
   if (!tile) return { ok: false, reason: 'empty' };
@@ -77,15 +127,17 @@ export function buyLetter(state, index) {
   }
   state.coins -= tile.price;
   state.rack.push(tile.letter);
-  state.market[index] = drawTile(state.rng);
+  state.demand[tile.letter] = (state.demand[tile.letter] ?? 0) + 1;
+  state.market[index] = null;
+  state.market[index] = drawTile(state.rng, undefined, countVowels(state.market), state.demand);
   setMessage(state, `Bought ${tile.letter} for ${tile.price} 🪙`, 'good');
   return { ok: true, letter: tile.letter, price: tile.price };
 }
 
 // Add a rack letter to the word being spelled (each rack tile used once).
 export function addToWord(state, rackIndex) {
-  if (state.word.includes(rackIndex)) return { ok: false };
-  if (state.word.length >= RACK_SIZE) return { ok: false };
+  if (state.word.includes(rackIndex)) return { ok: false, reason: 'already-used' };
+  if (state.word.length >= RACK_SIZE) return { ok: false, reason: 'word-full' };
   state.word.push(rackIndex);
   return { ok: true };
 }
@@ -111,8 +163,29 @@ export function tossLetter(state, rackIndex) {
   return { ok: true, letter };
 }
 
+// A hint costs 5 coins and names the best word the rack can spell right now.
+// It never spells for you — you still have to play the word yourself.
+export function buyHint(state) {
+  const word = bestWordFor(state.rack);
+  if (!word) {
+    setMessage(state, 'No word in this rack — toss a letter and buy fresh ones!', 'bad');
+    return { ok: false, reason: 'no-word' };
+  }
+  if (state.coins < HINT_COST) {
+    setMessage(state, `A hint costs ${HINT_COST} 🪙 — sell a word first!`, 'bad');
+    return { ok: false, reason: 'broke' };
+  }
+  state.coins -= HINT_COST;
+  state.hintsUsed += 1;
+  state.hint = word;
+  setMessage(state, `💡 Try ${word} — worth ${saleValue(word)} 🪙 (hint −${HINT_COST} 🪙)`, 'info');
+  return { ok: true, word, value: saleValue(word) };
+}
+
 // Sell the spelled word. Pays its sale value plus the contract bonus when the
 // sale completes the day's contract. The sold letters leave the rack.
+// Completing a contract starts a chain: a rare letter hits tomorrow's market
+// and the streak bonus grows by 5 coins a day.
 export function sellWord(state) {
   const word = spelledWord(state);
   if (word.length < MIN_WORD_LEN) {
@@ -120,16 +193,19 @@ export function sellWord(state) {
     return { ok: false, reason: 'too-short', shake: true };
   }
   if (!WORDS.has(word)) {
-    setMessage(state, `"${word}" is not in the ledger — try another word`, 'bad');
+    setMessage(state, `"${word}" is not a word here — try another one`, 'bad');
     return { ok: false, reason: 'not-a-word', shake: true };
   }
   const value = saleValue(word);
   const contract = currentContract(state);
   let bonus = 0;
   if (!state.contractDoneToday && contract.test({ word, value }, state)) {
-    bonus = contract.bonus;
+    bonus = effectiveBonus(state);
     state.contractDoneToday = true;
     state.contractsDone += 1;
+    state.contractStreak += 1;
+    state.maxStreak = Math.max(state.maxStreak, state.contractStreak);
+    state.chainUnlock = true;
   }
   state.coins += value + bonus;
   state.totalEarned += value + bonus;
@@ -153,26 +229,64 @@ export function sellWord(state) {
   return { ok: true, word, value, bonus };
 }
 
-// End the day: prices drift, the market restocks, a new contract arrives.
+// End the day: rent is due, prices drift, demand cools, a market event
+// rolls, a chained contract drops a rare letter in — then a new contract.
 // After day 8 the ledger closes and the results screen shows.
 export function nextDay(state) {
   if (state.day >= TOTAL_DAYS) {
     state.screen = SCREEN_OVER;
     return { ok: true, over: true };
   }
+  // A missed contract breaks the chain.
+  if (!state.contractDoneToday) state.contractStreak = 0;
   state.day += 1;
   state.soldToday = 0;
   state.contractDoneToday = false;
-  state.market = driftMarket(state.market, state.rng);
+
+  // Rent: due every morning, and it grows with the day. It takes what is
+  // there — never more than the player has, and never a game over.
+  const rent = rentFor(state.day);
+  const paid = Math.min(state.coins, rent);
+  state.coins -= paid;
+  state.rentPaid += paid;
+  pushLog(state, `🏠 Rent due: −${paid} 🪙${paid < rent ? ' (could not pay in full!)' : ''}`);
+
+  // Demand cools overnight: every letter's heat drops by 1.
+  for (const letter of Object.keys(state.demand)) {
+    state.demand[letter] -= 1;
+    if (state.demand[letter] <= 0) delete state.demand[letter];
+  }
+
+  state.market = driftMarket(state.market, state.rng, state.demand);
   // Fill any gaps so the market is always full at dawn.
   while (state.market.filter(Boolean).length < MARKET_SIZE) {
     const empty = state.market.findIndex((t) => t === null);
     if (empty === -1) break;
-    state.market[empty] = drawTile(state.rng);
+    state.market[empty] = drawTile(state.rng, undefined, countVowels(state.market), state.demand);
   }
-  setMessage(state, `Day ${state.day} — prices shifted overnight`, 'info');
-  pushLog(state, `Day ${state.day} begins — fresh prices, fresh contract`);
-  return { ok: true, over: false };
+
+  // One market event every morning.
+  const roll = state.rng();
+  const kind = roll < 0.35 ? 'crash' : roll < 0.65 ? 'boom' : 'rush';
+  state.event = { kind, ...EVENTS[kind] };
+  state.market = applyEvent(state.market, state.rng, kind, state.demand);
+  pushLog(state, `${state.event.name} — ${state.event.text}`);
+
+  // A chained contract drops a rare letter into the market at a discount.
+  if (state.chainUnlock) {
+    const slot = Math.floor(state.rng() * MARKET_SIZE);
+    const letter = RARE_LETTERS[Math.floor(state.rng() * RARE_LETTERS.length)];
+    state.market[slot] = drawLetter(state.rng, letter, 0.75, state.demand);
+    pushLog(state, `🔗 Contract chain! A rare ${letter} hits the market`);
+    state.chainUnlock = false;
+  }
+
+  setMessage(
+    state,
+    `Day ${state.day} — 🏠 rent −${paid} 🪙 · ${state.event.name}`,
+    paid < rent ? 'bad' : 'info',
+  );
+  return { ok: true, over: false, rent: paid, event: kind };
 }
 
 export function finalTitle(state) {

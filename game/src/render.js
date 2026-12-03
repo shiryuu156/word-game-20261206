@@ -1,8 +1,8 @@
-// LETTER LEDGER — everything the player sees: the market, the rack, the word
+// SPELL MARKET — everything the player sees: the market, the rack, the word
 // bar, the contract, the log, and the title / help / results screens.
 // The game logic never touches the DOM; this file turns state into HTML.
-import { LETTER_VALUES, MIN_WORD_LEN, RACK_SIZE, TOTAL_DAYS, saleValue } from './config.js';
-import { currentContract, finalTitle, spelledWord } from './state.js';
+import { HINT_COST, LETTER_VALUES, MIN_WORD_LEN, RACK_SIZE, TOTAL_DAYS, rentFor, saleValue } from './config.js';
+import { currentContract, effectiveBonus, finalTitle, spelledWord } from './state.js';
 import { WORDS } from './words.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,18 +22,20 @@ export function mount(state, handlers) {
   $('app').innerHTML = `
   <header class="topbar">
     <div class="brand">
-      <div class="logo">LETTER LEDGER</div>
+      <div class="logo">SPELL MARKET</div>
       <div class="tagline">buy letters low · sell words high</div>
     </div>
     <div class="stats">
       <div class="stat"><span class="stat-label">Day</span><span class="stat-value" id="stat-day">1 / ${TOTAL_DAYS}</span></div>
       <div class="stat coins"><span class="stat-label">Coins</span><span class="stat-value" id="stat-coins">60 🪙</span></div>
+      <div class="stat"><span class="stat-label">Rent tomorrow</span><span class="stat-value" id="stat-rent">—</span></div>
       <div class="stat"><span class="stat-label">Words sold</span><span class="stat-value" id="stat-sold">0</span></div>
       <div class="stat"><span class="stat-label">Best word</span><span class="stat-value" id="stat-best">—</span></div>
     </div>
   </header>
 
   <div class="contract" id="contract"></div>
+  <div class="event" id="event"></div>
 
   <main>
     <section class="panel market-panel">
@@ -42,7 +44,7 @@ export function mount(state, handlers) {
         <span class="panel-note">prices shift every morning</span>
       </div>
       <div class="market" id="market"></div>
-      <p class="market-foot">Green tiles are <b>BARGAINS</b> — priced under their usual value. Rare letters (Q Z J X) cost more but sell for far more.</p>
+      <p class="market-foot">Green tiles are <b>BARGAINS</b> — priced under their usual value. <b>🔥 HOT</b> letters cost more — everybody is buying them. Rare letters (Q Z J X) cost more but sell for far more.</p>
     </section>
 
     <section class="panel rack-panel">
@@ -50,6 +52,7 @@ export function mount(state, handlers) {
         <h2>🎒 Your Rack <span class="hint">click letters to spell</span></h2>
         <span class="panel-note" id="rack-count">0 / ${RACK_SIZE}</span>
         <button class="btn small" id="btn-toss" title="Toss a rack letter for 1 coin">🗑 Toss</button>
+        <button class="btn small" id="btn-hint" title="Suggest the best word your rack can spell">💡 Hint · ${HINT_COST} 🪙</button>
       </div>
       <div class="rack" id="rack"></div>
       <div class="wordbar" id="wordbar">
@@ -80,18 +83,19 @@ export function mount(state, handlers) {
   <div class="overlay" id="overlay-title">
     <div class="sheet">
       <div class="sheet-kicker">A WORD GAME WITH A MARKET IN IT</div>
-      <h1>LETTER<br>LEDGER</h1>
-      <p class="sheet-tag">Buy letters low. Spell words. Sell them high.<br>Eight market days to finish rich.</p>
+      <h1>SPELL<br>MARKET</h1>
+      <p class="sheet-tag">Buy letters low. Spell words. Sell them high.<br>Eight market days to finish rich — and rent is due every morning.</p>
       <ol class="rules">
         <li><b>🪙 BUY</b> — Click a market tile to buy its letter. Common letters are cheap; rare ones (Q, Z, J, X) cost more — and sell for far more.</li>
         <li><b>🔤 SPELL</b> — Click your rack letters, or just type. Each letter can be used once per word.</li>
         <li><b>💰 SELL</b> — Press Enter. A word pays its letters' value × its length, so long words and rare letters are where the money is.</li>
-        <li><b>📜 CONTRACT</b> — Every day brings one contract (sell a 5-letter word, use a Q…). Fill it for a bonus before the day ends.</li>
-        <li><b>📈 THE MARKET MOVES</b> — Prices drift overnight. A bargain today may be dear tomorrow — buy low, sell high.</li>
-        <li><b>🗑 STUCK?</b> — Toss a rack letter back for 1 🪙 (click Toss, then the letter) when nothing spells.</li>
+        <li><b>📜 CONTRACT</b> — Every day brings one contract (sell a 5-letter word, use a Q…). Fill it for a bonus — fill them in a row and the bonus grows +5 a day, plus a rare letter lands in tomorrow's market.</li>
+        <li><b>📈 THE MARKET MOVES</b> — Prices drift overnight, a letter everybody buys gets pricier, and one event hits each morning: a crash, a boom, or a rare-letter rush.</li>
+        <li><b>🏠 RENT</b> — The landlord collects every morning (6 🪙 on day 2, up to 12 🪙 on day 8). Sell words or go broke — rent takes what is there.</li>
+        <li><b>💡 STUCK?</b> — Toss a rack letter back for 1 🪙 (click Toss, then the letter), or buy a Hint for 5 🪙 and it names your best word.</li>
       </ol>
       <button class="btn big primary" id="btn-start">Open the market →</button>
-      <p class="sheet-foot">8 days · your rack holds 7 letters · words need 3+ letters · no timer, play at your own pace</p>
+      <p class="sheet-foot">8 days · rent due every morning · one market event a day · your rack holds 7 letters · words need 3+ letters · 5,000-word dictionary</p>
     </div>
   </div>
 
@@ -102,21 +106,22 @@ export function mount(state, handlers) {
       <p class="sheet-tag" id="over-coins">You finish with 0 🪙</p>
       <div class="results" id="over-stats"></div>
       <button class="btn big primary" id="btn-again">Play again ↻</button>
-      <p class="sheet-foot">Tip: long words pay value × length — a 6-letter word with a Z in it can double your coins in one sale.</p>
+      <p class="sheet-foot">Tip: long words pay value × length — a 6-letter word with a Z in it can double your coins in one sale. Chain contracts for +5 bonus a day.</p>
     </div>
   </div>
 
   <div class="overlay hidden" id="overlay-help">
     <div class="sheet">
       <div class="sheet-kicker">HOW TO PLAY</div>
-      <h1 class="small">Letter Ledger</h1>
+      <h1 class="small">Spell Market</h1>
       <ol class="rules">
-        <li><b>🪙 BUY</b> — Click a market tile to buy its letter into your rack (7 slots).</li>
+        <li><b>🪙 BUY</b> — Click a market tile to buy its letter into your rack (7 slots). At most 4 of the 10 tiles are vowels, so consonants are always on sale.</li>
         <li><b>🔤 SPELL</b> — Click rack letters or type them. Backspace removes the last letter.</li>
         <li><b>💰 SELL</b> — Enter sells the word for its letters' value × its length. Sold letters leave your rack.</li>
-        <li><b>📜 CONTRACT</b> — One per day, shown in gold at the top. Complete it for a bonus.</li>
-        <li><b>📈 PRICES DRIFT</b> — Click “End day” to move on: prices shift, the market restocks, a new contract arrives. After day ${TOTAL_DAYS} the ledger closes.</li>
-        <li><b>🗑 STUCK?</b> — Click Toss, then a rack letter, to throw it back for 1 🪙.</li>
+        <li><b>📜 CONTRACT</b> — One per day, shown in gold at the top. Complete it for a bonus; complete days in a row and the bonus grows +5 a day, and a rare letter lands in tomorrow's market.</li>
+        <li><b>📈 PRICES MOVE</b> — Click “End day” to move on: rent is due, prices shift, demand cools, one event hits (crash, boom or rare-letter rush), a new contract arrives. After day ${TOTAL_DAYS} the market closes.</li>
+        <li><b>🏠 RENT</b> — Due every morning from day 2 (6 🪙, rising to 12 🪙). It takes what you have — keep selling.</li>
+        <li><b>💡 STUCK?</b> — Click Toss, then a rack letter, to throw it back for 1 🪙 — or Hint (5 🪙) to name your best word.</li>
       </ol>
       <p class="sheet-foot">Keys: type letters to spell · Enter sell · Backspace undo · ? help</p>
       <button class="btn big primary" id="btn-help-close">Back to the market →</button>
@@ -132,35 +137,49 @@ export function mount(state, handlers) {
   $('btn-sell').addEventListener('click', handlers.sell);
   $('btn-clear').addEventListener('click', handlers.clear);
   $('btn-toss').addEventListener('click', handlers.armToss);
+  $('btn-hint').addEventListener('click', handlers.hint);
   update(state, handlers);
 }
 
 export function update(state, handlers) {
   $('stat-day').textContent = `${state.day} / ${TOTAL_DAYS}`;
   $('stat-coins').textContent = coin(state.coins);
+  $('stat-rent').textContent = state.day >= TOTAL_DAYS ? '—' : `${rentFor(state.day + 1)} 🪙`;
   $('stat-sold').textContent = String(state.wordsSold);
   $('stat-best').textContent = state.bestWord ? `${state.bestWord} (+${state.bestSale})` : '—';
   $('btn-sound').textContent = state.muted ? '🔇 Muted' : '🔊 Sound';
+  $('btn-hint').disabled = state.coins < HINT_COST;
 
-  // Contract banner.
+  // Contract banner (bonus grows with the chain).
   const contract = currentContract(state);
+  const bonus = effectiveBonus(state);
   $('contract').className = `contract${state.contractDoneToday ? ' done' : ''}`;
   $('contract').innerHTML = `
     <span class="contract-ico">📜</span>
-    <span class="contract-text"><b>Today's contract:</b> ${contract.text}</span>
-    <span class="contract-bonus">bonus +${contract.bonus} 🪙</span>
+    <span class="contract-text"><b>Today's contract:</b> ${contract.text}${state.contractStreak > 0 && !state.contractDoneToday ? ` <span class="contract-chain">🔗 chain ×${state.contractStreak}</span>` : ''}</span>
+    <span class="contract-bonus">bonus +${bonus} 🪙</span>
     <span class="contract-stamp">${state.contractDoneToday ? '✓ DONE' : `Day ${state.day} of ${TOTAL_DAYS}`}</span>`;
+
+  // This morning's market event.
+  const eventEl = $('event');
+  if (state.event) {
+    eventEl.className = `event ${state.event.kind}`;
+    eventEl.innerHTML = `<span><b>${state.event.name}</b> — ${state.event.text}</span>`;
+  } else {
+    eventEl.className = 'event none';
+    eventEl.innerHTML = '<span>📈 Prices drift overnight — a market event hits every morning.</span>';
+  }
 
   // Market tiles.
   $('market').innerHTML = state.market.map((tile, i) => {
     if (!tile) return '<button class="tile empty" disabled>—</button>';
     const afford = state.coins >= tile.price;
     const full = state.rack.length >= RACK_SIZE;
-    return `<button class="tile${tile.bargain ? ' bargain' : ''}${!afford || full ? ' cant' : ''}" data-i="${i}" title="${tile.letter} is worth ${LETTER_VALUES[tile.letter]} in a word">
+    return `<button class="tile${tile.bargain ? ' bargain' : ''}${tile.hot ? ' hot' : ''}${!afford || full ? ' cant' : ''}" data-i="${i}" title="${tile.letter} is worth ${LETTER_VALUES[tile.letter]} in a word${tile.hot ? ' — HOT: everybody is buying it' : ''}">
       <span class="tile-letter">${tile.letter}</span>
       <span class="tile-value">${LETTER_VALUES[tile.letter]} pt</span>
       <span class="tile-price">${coin(tile.price)} ${trend(tile)}</span>
-      ${tile.bargain ? '<span class="tile-tag">BARGAIN</span>' : ''}
+      ${tile.bargain ? '<span class="tile-tag">BARGAIN</span>' : ''}${tile.hot && !tile.bargain ? '<span class="tile-tag hot">HOT</span>' : ''}
     </button>`;
   }).join('');
   $('market').querySelectorAll('.tile[data-i]').forEach((el) => {
@@ -204,7 +223,7 @@ export function update(state, handlers) {
   } else if (word.length < MIN_WORD_LEN) {
     valueEl.innerHTML = `<span class="val-dim">${word.length} letters — needs ${MIN_WORD_LEN}+</span>`;
   } else if (!WORDS.has(word)) {
-    valueEl.innerHTML = `<span class="val-bad">"${word}" is not in the ledger</span>`;
+    valueEl.innerHTML = `<span class="val-bad">"${word}" is not a word here</span>`;
   } else {
     const value = saleValue(word);
     valueEl.innerHTML = `<span class="val-good">worth <b>${coin(value)}</b></span>`;
@@ -231,6 +250,8 @@ export function update(state, handlers) {
       <div class="res"><span>Words sold</span><b>${state.wordsSold}</b></div>
       <div class="res"><span>Best word</span><b>${state.bestWord ?? '—'}${state.bestWord ? ` (+${state.bestSale})` : ''}</b></div>
       <div class="res"><span>Contracts done</span><b>${state.contractsDone} / ${TOTAL_DAYS}</b></div>
+      <div class="res"><span>Best contract chain</span><b>${state.maxStreak} day${state.maxStreak === 1 ? '' : 's'}</b></div>
+      <div class="res"><span>Rent paid</span><b>${coin(state.rentPaid)}</b></div>
       <div class="res"><span>Total earned</span><b>${coin(state.totalEarned)}</b></div>`;
   }
 }

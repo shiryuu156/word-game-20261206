@@ -1,4 +1,4 @@
-// LETTER LEDGER — the entrypoint (Node 22, standard library only).
+// SPELL MARKET — the entrypoint (Node 22, standard library only).
 // The game is plain static files under game/ (game/index.html and its ES
 // modules, no library, no network request). This program hands it in: it
 // copies game/ and screenshots/ from beside this file to /output and writes

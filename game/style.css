@@ -1,4 +1,4 @@
-/* LETTER LEDGER — a market-stall ledger: deep green felt, cream paper tiles,
+/* SPELL MARKET — a market-stall ledger: deep green felt, cream paper tiles,
    gold coins. Everything is sized to read at a glance in a screenshot. */
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -31,6 +31,14 @@ button:disabled { cursor: default; opacity: 0.45; }
 .contract-stamp { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: #9db8a4; white-space: nowrap; }
 .contract.done { border-color: #7dd87d; background: linear-gradient(90deg, #1d3a24, #12240f); }
 .contract.done .contract-stamp { color: #7dd87d; }
+.contract-chain { color: #f2c14e; font-weight: 700; font-size: 13px; }
+
+/* ---- morning market event ---- */
+.event { display: flex; align-items: center; gap: 10px; border: 1px solid #2c5a3f; border-radius: 12px; padding: 9px 16px; font-size: 14.5px; margin-bottom: 14px; background: #173324; color: #cfe3d4; }
+.event.none { color: #9db8a4; }
+.event.crash { border-color: #58b368; background: linear-gradient(90deg, #12351d, #0f2716); }
+.event.boom { border-color: #e06666; background: linear-gradient(90deg, #3a1d1d, #241212); }
+.event.rush { border-color: #7db8e8; background: linear-gradient(90deg, #16283a, #0f1c28); }
 
 /* ---- panels ---- */
 main { display: grid; grid-template-columns: 1fr 288px; gap: 14px; }
@@ -54,7 +62,9 @@ main { display: grid; grid-template-columns: 1fr 288px; gap: 14px; }
 .tile-price { display: block; font-size: 13px; font-weight: 700; margin-top: 4px; color: #7a5b12; }
 .tile.cant { opacity: 0.55; }
 .tile.bargain { border-color: #58b368; box-shadow: 0 0 0 2px #58b36844, 0 0 14px #58b36866; }
+.tile.hot { border-color: #e07b39; box-shadow: 0 0 0 2px #e07b3944, 0 0 12px #e07b3955; }
 .tile-tag { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: #58b368; color: #fff; font-size: 9px; font-weight: 800; letter-spacing: 0.5px; padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
+.tile-tag.hot { background: #e07b39; }
 .tile.empty { background: transparent; border-style: dashed; border-color: #2c5a3f; color: #2c5a3f; }
 .trend { font-size: 11px; }
 .trend.up { color: #c0392b; }
@@ -113,13 +123,13 @@ main { display: grid; grid-template-columns: 1fr 288px; gap: 14px; }
 /* ---- overlays (title / help / results) ---- */
 .overlay { position: fixed; inset: 0; background: rgba(6, 16, 10, 0.82); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 20px; }
 .overlay.hidden { display: none; }
-.sheet { background: #173324; border: 1px solid #c99327; border-radius: 18px; max-width: 660px; width: 100%; padding: 30px 36px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.6); max-height: 92vh; overflow-y: auto; }
+.sheet { background: #173324; border: 1px solid #c99327; border-radius: 18px; max-width: 660px; width: 100%; padding: 22px 36px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.6); max-height: 92vh; overflow-y: auto; }
 .sheet-kicker { font-size: 12px; letter-spacing: 3px; color: #9db8a4; font-weight: 700; }
-.sheet h1 { font-family: Georgia, serif; font-size: 58px; line-height: 0.95; margin: 10px 0 6px; color: #f2c14e; text-shadow: 0 3px 0 #7a5b12; }
+.sheet h1 { font-family: Georgia, serif; font-size: 46px; line-height: 0.95; margin: 8px 0 6px; color: #f2c14e; text-shadow: 0 3px 0 #7a5b12; }
 .sheet h1.small { font-size: 40px; }
-.sheet-tag { font-size: 17px; color: #f5efdd; margin: 6px 0 18px; line-height: 1.5; }
-.rules { text-align: left; margin: 0 auto 20px; padding-left: 22px; font-size: 15.5px; line-height: 1.55; }
-.rules li { margin-bottom: 9px; }
+.sheet-tag { font-size: 16px; color: #f5efdd; margin: 6px 0 14px; line-height: 1.45; }
+.rules { text-align: left; margin: 0 auto 16px; padding-left: 22px; font-size: 14.5px; line-height: 1.45; }
+.rules li { margin-bottom: 6px; }
 .rules b { color: #f2c14e; }
 .sheet-foot { font-size: 12.5px; color: #9db8a4; margin: 16px 0 0; }
 .results { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 20px; text-align: left; }

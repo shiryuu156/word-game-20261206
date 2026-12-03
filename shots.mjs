@@ -1,4 +1,4 @@
-// Playtest + screenshots for Letter Ledger. Runs the game's own server,
+// Playtest + screenshots for Spell Market. Runs the game's own server,
 // opens each ?shot= scene in headless Chromium, checks for console/page
 // errors, plays a real round of the game (clicks + keys), and writes the
 // screenshots the entry ships.
@@ -30,8 +30,7 @@ for (const shot of shots) {
 // 2. Interactive playtest on the real game (no ?shot=, fresh random market).
 await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.waitForTimeout(500);
-const click = async (x, y) => { await page.mouse.click(x, y); await page.waitForTimeout(120); };
-await click(640, 640); // START button on the title screen
+await page.locator('#btn-start').click(); // START button on the title screen
 await page.waitForTimeout(300);
 // Buy the first 5 market tiles we can afford.
 const tiles = page.locator('.tile[data-i]');
@@ -65,7 +64,7 @@ await page.locator('#btn-next').click();
 await page.waitForTimeout(300);
 const day = await page.evaluate(() => document.getElementById('stat-day')?.textContent);
 console.log('after N: day =', day);
-await page.screenshot({ path: '/tmp/letter-ledger-playtest.jpg', type: 'jpeg', quality: 82 });
+await page.screenshot({ path: '/tmp/spell-market-playtest.jpg', type: 'jpeg', quality: 82 });
 console.log('errors:', errors.length === 0 ? 'none' : errors.join('\n'));
 await browser.close();
 if (errors.length > 0) process.exitCode = 1;

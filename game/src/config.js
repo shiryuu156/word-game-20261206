@@ -1,4 +1,4 @@
-// LETTER LEDGER — the numbers behind the market.
+// SPELL MARKET — the numbers behind the market.
 // Every letter has a point value (how much it is worth inside a word) and a
 // base price (what the market charges for it). Rare letters cost more and pay
 // more: that gap is the whole game — buy low, sell high.
@@ -23,13 +23,47 @@ export const TOTAL_DAYS = 8;
 export const RACK_SIZE = 7;
 export const MARKET_SIZE = 10;
 export const MIN_WORD_LEN = 3;
+export const HINT_COST = 5;
 
-// A letter's shelf price: value x 2, bent by the day's drift (0.75 - 1.35).
+// The market never floods with vowels: at most this many of the 10 tiles
+// may be A E I O U, so a cheapest-first buyer always finds consonants too.
+// (The old market was 43% vowels by weight — racks of pure vowels spelled
+// nothing for days at a time.)
+export const MAX_VOWELS = 4;
+export const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
+
+// Rent: due every morning from day 2 on. It grows with the day, so the
+// player always has a bill to beat — the game's clock, without a timer.
+export function rentFor(day) {
+  return 4 + day;
+}
+
+// Demand pricing: every time a letter is bought, the market wants more for
+// it; a letter nobody buys cools off overnight. Each purchase adds 8% to
+// that letter's price (capped at +80%), and demand decays by 1 each dawn.
+export const DEMAND_PER_BUY = 0.08;
+export const DEMAND_MAX = 1.8;
+export function demandFactor(demand) {
+  return Math.min(DEMAND_MAX, 1 + DEMAND_PER_BUY * (demand ?? 0));
+}
+
+// One market event rolls every morning: a crash, a boom, or a rush of rare
+// letters at a discount. The roll is seeded, so a scene always shows the
+// same morning.
+export const RARE_LETTERS = ['Q', 'Z', 'J', 'X', 'K'];
+export const EVENTS = {
+  crash: { name: '📉 MARKET CRASH', text: 'Prices tumbled overnight — everything is cheaper today!' },
+  boom: { name: '📈 MARKET BOOM', text: 'Prices surged overnight — sell now, buy carefully!' },
+  rush: { name: '💎 RARE-LETTER RUSH', text: 'Rare letters flood the market at a discount — grab a Q, Z, J or X!' },
+};
+
+// A letter's shelf price: value x 2, bent by the day's drift (0.75 - 1.35)
+// and by demand (how often it has been bought lately).
 export function basePrice(letter) {
   return Math.max(2, LETTER_VALUES[letter] * 2);
 }
-export function priceFor(letter, drift) {
-  return Math.max(2, Math.round(basePrice(letter) * drift));
+export function priceFor(letter, drift, demand = 0) {
+  return Math.max(2, Math.round(basePrice(letter) * drift * demandFactor(demand)));
 }
 
 // What a word sells for: the sum of its letters' values, times its length.
