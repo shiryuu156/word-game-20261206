@@ -7,8 +7,8 @@
 // chain — finish one and a rare letter hits tomorrow's market, with a
 // growing streak bonus.
 import {
-  CONTRACTS, EVENTS, HINT_COST, LETTER_VALUES, MARKET_SIZE, MIN_WORD_LEN,
-  RACK_SIZE, RARE_LETTERS, START_COINS, TOTAL_DAYS, rankTitle, rentFor, saleValue,
+  CONTRACTS, EVENTS, HINT_COST, LETTER_VALUES, MARKET_SIZE, MAX_SALES_PER_DAY,
+  MIN_WORD_LEN, RACK_SIZE, RARE_LETTERS, START_COINS, TOTAL_DAYS, rankTitle, rentFor, saleValue,
 } from './config.js';
 import { applyEvent, countVowels, drawLetter, drawTile, driftMarket, freshMarket, makeRng } from './market.js';
 import { WORDS } from './words.js';
@@ -56,10 +56,10 @@ export function currentContract(state) {
   return CONTRACTS[state.day - 1];
 }
 
-// A contract pays its base bonus plus 5 coins per day of the current
+// A contract pays its base bonus plus 6 coins per day of the current
 // contract streak — chaining contracts is the reliable way to get rich.
 export function effectiveBonus(state) {
-  return currentContract(state).bonus + 5 * state.contractStreak;
+  return currentContract(state).bonus + 6 * state.contractStreak;
 }
 
 export function spelledWord(state) {
@@ -185,8 +185,14 @@ export function buyHint(state) {
 // Sell the spelled word. Pays its sale value plus the contract bonus when the
 // sale completes the day's contract. The sold letters leave the rack.
 // Completing a contract starts a chain: a rare letter hits tomorrow's market
-// and the streak bonus grows by 5 coins a day.
+// and the streak bonus grows by 6 coins a day.
+// The market buys at most MAX_SALES_PER_DAY words a day — a 4th sale is
+// refused, so grinding short words can never out-earn playing well.
 export function sellWord(state) {
+  if (state.soldToday >= MAX_SALES_PER_DAY) {
+    setMessage(state, `The market only buys ${MAX_SALES_PER_DAY} words a day — save your best words for tomorrow!`, 'bad');
+    return { ok: false, reason: 'sales-cap' };
+  }
   const word = spelledWord(state);
   if (word.length < MIN_WORD_LEN) {
     setMessage(state, 'Words need at least 3 letters', 'bad');

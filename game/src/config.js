@@ -57,6 +57,21 @@ export const EVENTS = {
   rush: { name: '💎 RARE-LETTER RUSH', text: 'Rare letters flood the market at a discount — grab a Q, Z, J or X!' },
 };
 
+// The market buys at most this many words a day. Three sales, no more:
+// machine-gun short words can no longer out-earn clever long ones, each
+// sale is a real decision, and a normal day can actually finish a contract.
+export const MAX_SALES_PER_DAY = 3;
+
+// Finished words pay a premium: 1.1x their letters' value x length. With
+// only 3 sales a day, each sale has to carry the day — so payouts are
+// raised a little (and contract bonuses too) to keep a good run near ~400
+// coins. The multiplier applies to the gross sale while buy costs stay
+// fixed, so it moves the net margin fast: x2 was tried first and put even
+// the cheapest-first bot at a 662 median; x1.5 at 434. A 30-seed sweep
+// (cheapest-first / casual / planning bots) put 1.1x at 232 / 168 / 590 —
+// a good run clears 400, a dumb 3-a-day run does not.
+export const SALE_MULTIPLIER = 1.1;
+
 // A letter's shelf price: value x 2, bent by the day's drift (0.75 - 1.35)
 // and by demand (how often it has been bought lately).
 export function basePrice(letter) {
@@ -66,24 +81,32 @@ export function priceFor(letter, drift, demand = 0) {
   return Math.max(2, Math.round(basePrice(letter) * drift * demandFactor(demand)));
 }
 
-// What a word sells for: the sum of its letters' values, times its length.
-// Long words and rare letters are where the money is.
+// What a word sells for: the sum of its letters' values, times its length,
+// times the finished-word premium. Long words and rare letters are where
+// the money is.
 export function saleValue(word) {
   let sum = 0;
   for (const ch of word) sum += LETTER_VALUES[ch] ?? 0;
-  return sum * word.length;
+  return Math.round(sum * word.length * SALE_MULTIPLIER);
 }
 
 // One contract per market day. Finish it before the day ends for the bonus.
+// Bonuses are raised ~1.1x along with sale values (fix pass 2); the two value
+// thresholds (40 / 80) are NOT raised — with higher payouts they now sit
+// inside a normal day's reach, so contracts fire at a casual pace instead
+// of only for grinders.
 export const CONTRACTS = [
   { text: 'Sell any 3-letter word', bonus: 10, test: (sale) => sale.word.length >= 3 },
   { text: 'Sell a word with a 4-point letter (F, H, V, W or Y)', bonus: 15, test: (sale) => [...sale.word].some((c) => LETTER_VALUES[c] === 4) },
-  { text: 'Sell a 5-letter word or longer', bonus: 25, test: (sale) => sale.word.length >= 5 },
-  { text: 'Sell one word worth 40 coins or more', bonus: 30, test: (sale) => sale.value >= 40 },
-  { text: 'Sell a word with Q, Z, J or X', bonus: 35, test: (sale) => /[QZJX]/.test(sale.word) },
-  { text: 'Sell two words in a single day', bonus: 30, test: (sale, state) => state.soldToday >= 2 },
-  { text: 'Sell a 6-letter word or longer', bonus: 40, test: (sale) => sale.word.length >= 6 },
-  { text: 'Sell one word worth 80 coins or more', bonus: 50, test: (sale) => sale.value >= 80 },
+  { text: 'Sell a 5-letter word or longer', bonus: 30, test: (sale) => sale.word.length >= 5 },
+  { text: 'Sell one word worth 40 coins or more', bonus: 35, test: (sale) => sale.value >= 40 },
+  { text: 'Sell a word with Q, Z, J or X', bonus: 40, test: (sale) => /[QZJX]/.test(sale.word) },
+  // The test counts this sale too: soldToday is still the old count when the
+  // sale is judged, so a 2-sale day completes it on its 2nd sale. (Before,
+  // it needed a 3rd sale — unreachable at a normal 2-sale pace.)
+  { text: 'Sell two words in a single day', bonus: 35, test: (sale, state) => state.soldToday + 1 >= 2 },
+  { text: 'Sell a 6-letter word or longer', bonus: 45, test: (sale) => sale.word.length >= 6 },
+  { text: 'Sell one word worth 80 coins or more', bonus: 55, test: (sale) => sale.value >= 80 },
 ];
 
 // The title the ledger gives you at the end of day 8.

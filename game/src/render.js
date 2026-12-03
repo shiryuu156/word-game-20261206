@@ -1,7 +1,7 @@
 // SPELL MARKET — everything the player sees: the market, the rack, the word
 // bar, the contract, the log, and the title / help / results screens.
 // The game logic never touches the DOM; this file turns state into HTML.
-import { HINT_COST, LETTER_VALUES, MIN_WORD_LEN, RACK_SIZE, TOTAL_DAYS, rentFor, saleValue } from './config.js';
+import { HINT_COST, LETTER_VALUES, MAX_SALES_PER_DAY, MIN_WORD_LEN, RACK_SIZE, TOTAL_DAYS, rentFor, saleValue } from './config.js';
 import { currentContract, effectiveBonus, finalTitle, spelledWord } from './state.js';
 import { WORDS } from './words.js';
 
@@ -61,6 +61,7 @@ export function mount(state, handlers) {
         <div class="word-value" id="word-value"></div>
         <button class="btn sell" id="btn-sell">SELL ⏎</button>
         <button class="btn ghost" id="btn-clear">Clear ⌫</button>
+        <span class="sales-today" id="sales-today"></span>
       </div>
       <div class="message" id="message" role="status"></div>
     </section>
@@ -88,14 +89,14 @@ export function mount(state, handlers) {
       <ol class="rules">
         <li><b>🪙 BUY</b> — Click a market tile to buy its letter. Common letters are cheap; rare ones (Q, Z, J, X) cost more — and sell for far more.</li>
         <li><b>🔤 SPELL</b> — Click your rack letters, or just type. Each letter can be used once per word.</li>
-        <li><b>💰 SELL</b> — Press Enter. A word pays its letters' value × its length, so long words and rare letters are where the money is.</li>
-        <li><b>📜 CONTRACT</b> — Every day brings one contract (sell a 5-letter word, use a Q…). Fill it for a bonus — fill them in a row and the bonus grows +5 a day, plus a rare letter lands in tomorrow's market.</li>
+        <li><b>💰 SELL</b> — Press Enter. A word pays its letters' value × its length, plus a 10% premium — the market pays extra for finished words. But it only buys ${MAX_SALES_PER_DAY} words a day, so make each sale count: long words and rare letters are where the money is.</li>
+        <li><b>📜 CONTRACT</b> — Every day brings one contract (sell a 5-letter word, use a Q…). Fill it for a bonus — fill them in a row and the bonus grows +6 a day, plus a rare letter lands in tomorrow's market.</li>
         <li><b>📈 THE MARKET MOVES</b> — Prices drift overnight, a letter everybody buys gets pricier, and one event hits each morning: a crash, a boom, or a rare-letter rush.</li>
         <li><b>🏠 RENT</b> — The landlord collects every morning (6 🪙 on day 2, up to 12 🪙 on day 8). Sell words or go broke — rent takes what is there.</li>
         <li><b>💡 STUCK?</b> — Toss a rack letter back for 1 🪙 (click Toss, then the letter), or buy a Hint for 5 🪙 and it names your best word.</li>
       </ol>
       <button class="btn big primary" id="btn-start">Open the market →</button>
-      <p class="sheet-foot">8 days · rent due every morning · one market event a day · your rack holds 7 letters · words need 3+ letters · 5,000-word dictionary</p>
+      <p class="sheet-foot">8 days · 3 sales a day · rent due every morning · one market event a day · your rack holds 7 letters · words need 3+ letters · 5,000-word dictionary</p>
     </div>
   </div>
 
@@ -106,7 +107,7 @@ export function mount(state, handlers) {
       <p class="sheet-tag" id="over-coins">You finish with 0 🪙</p>
       <div class="results" id="over-stats"></div>
       <button class="btn big primary" id="btn-again">Play again ↻</button>
-      <p class="sheet-foot">Tip: long words pay value × length — a 6-letter word with a Z in it can double your coins in one sale. Chain contracts for +5 bonus a day.</p>
+      <p class="sheet-foot">Tip: long words pay value × length, plus a 10% premium — a 6-letter word with a Z in it can double your coins in one sale. The market buys only 3 words a day, so sell your best. Chain contracts for +6 bonus a day.</p>
     </div>
   </div>
 
@@ -117,8 +118,8 @@ export function mount(state, handlers) {
       <ol class="rules">
         <li><b>🪙 BUY</b> — Click a market tile to buy its letter into your rack (7 slots). At most 4 of the 10 tiles are vowels, so consonants are always on sale.</li>
         <li><b>🔤 SPELL</b> — Click rack letters or type them. Backspace removes the last letter.</li>
-        <li><b>💰 SELL</b> — Enter sells the word for its letters' value × its length. Sold letters leave your rack.</li>
-        <li><b>📜 CONTRACT</b> — One per day, shown in gold at the top. Complete it for a bonus; complete days in a row and the bonus grows +5 a day, and a rare letter lands in tomorrow's market.</li>
+        <li><b>💰 SELL</b> — Enter sells the word for its letters' value × its length, plus a 10% premium. The market buys at most 3 words a day — sold letters leave your rack.</li>
+        <li><b>📜 CONTRACT</b> — One per day, shown in gold at the top. Complete it for a bonus; complete days in a row and the bonus grows +6 a day, and a rare letter lands in tomorrow's market.</li>
         <li><b>📈 PRICES MOVE</b> — Click “End day” to move on: rent is due, prices shift, demand cools, one event hits (crash, boom or rare-letter rush), a new contract arrives. After day ${TOTAL_DAYS} the market closes.</li>
         <li><b>🏠 RENT</b> — Due every morning from day 2 (6 🪙, rising to 12 🪙). It takes what you have — keep selling.</li>
         <li><b>💡 STUCK?</b> — Click Toss, then a rack letter, to throw it back for 1 🪙 — or Hint (5 🪙) to name your best word.</li>
@@ -228,7 +229,12 @@ export function update(state, handlers) {
     const value = saleValue(word);
     valueEl.innerHTML = `<span class="val-good">worth <b>${coin(value)}</b></span>`;
   }
-  $('btn-sell').disabled = word.length < MIN_WORD_LEN || !WORDS.has(word);
+  $('btn-sell').disabled = word.length < MIN_WORD_LEN || !WORDS.has(word) || state.soldToday >= MAX_SALES_PER_DAY;
+  const salesEl = $('sales-today');
+  salesEl.textContent = state.soldToday >= MAX_SALES_PER_DAY
+    ? `Market closed today — ${state.soldToday} / ${MAX_SALES_PER_DAY} sold`
+    : `${state.soldToday} / ${MAX_SALES_PER_DAY} sold today`;
+  salesEl.classList.toggle('capped', state.soldToday >= MAX_SALES_PER_DAY);
   $('wordbar').classList.toggle('shake', false);
 
   // Message + log.

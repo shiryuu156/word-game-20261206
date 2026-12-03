@@ -18,8 +18,8 @@ Then open http://localhost:8080 in desktop Chrome. No build step, no network req
 
 - **🪙 BUY** — Click a market tile to buy its letter. Common letters are cheap; rare ones (Q, Z, J, X) cost more — and sell for far more. At most 4 of the 10 tiles are vowels, so consonants are always on sale.
 - **🔤 SPELL** — Click your rack letters, or just type. Each letter can be used once per word.
-- **💰 SELL** — Press Enter. A word pays its letters' value × its length, so long words and rare letters are where the money is.
-- **📜 CONTRACT** — Every day brings one contract (sell a 5-letter word, use a Q…). Fill it for a bonus — fill them in a row and the bonus grows +5 a day, plus a rare letter lands in tomorrow's market.
+- **💰 SELL** — Press Enter. A word pays its letters' value × its length, plus a 10% premium for finished words. But it only buys 3 words a day, so make each sale count: long words and rare letters are where the money is.
+- **📜 CONTRACT** — Every day brings one contract (sell a 5-letter word, use a Q…). Fill it for a bonus — fill them in a row and the bonus grows +6 a day, plus a rare letter lands in tomorrow's market.
 - **📈 THE MARKET MOVES** — Prices drift overnight, a letter everybody buys gets pricier (demand), and one event hits each morning: a crash, a boom, or a rare-letter rush. A bargain today may be dear tomorrow — buy low, sell high.
 - **🏠 RENT** — Due every morning from day 2 (6 🪙, rising to 12 🪙 on day 8). It takes what you have — keep selling.
 - **💡 STUCK?** — Toss a rack letter back for 1 🪙 (click Toss, then the letter), or buy a Hint for 5 🪙 and it names your best word.

@@ -86,6 +86,8 @@ main { display: grid; grid-template-columns: 1fr 288px; gap: 14px; }
 .chip { background: #f2c14e; color: #241d08; border: none; border-bottom: 3px solid #c99327; border-radius: 8px; font-family: Georgia, serif; font-size: 22px; font-weight: 800; width: 36px; height: 36px; }
 .chip:hover { filter: brightness(1.1); }
 .word-value { font-size: 15px; white-space: nowrap; }
+.sales-today { font-size: 12px; color: #9db8a4; white-space: nowrap; margin-left: auto; }
+.sales-today.capped { color: #e0a33e; font-weight: 700; }
 .val-good b { color: #f2c14e; }
 .val-bad { color: #e06666; }
 .val-dim { color: #9db8a4; }

@@ -105,7 +105,7 @@ export function stageShot(name, state) {
       word = bestWordFor(state.rack);
     }
     if (word && word.length >= 4) state.word = indexesFor(state.rack, word).slice(0, 4);
-    state.message = 'Spell it out — a long word pays value × length!';
+    state.message = 'Spell it out — a long word pays 1.1× value × length!';
     state.messageKind = 'info';
     return;
   }
